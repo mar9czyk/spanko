@@ -2,12 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseJsonBody, toErrorResponse } from "@/lib/server/apiResponse";
 import { ApiAuthError, authenticateRequest, getServiceClient } from "@/lib/server/auth";
-import {
-  type PushSubscriptionRecord,
-  readVapidConfig,
-  selectWakeAlertRecipients,
-  sendWakeAlert,
-} from "@/lib/server/push";
+import { readVapidConfig } from "@/lib/server/push";
+import { countParentsOnline, getGlobalStore, raiseWakeAlarm } from "@/lib/server/wakeMonitor";
+import { ensureWakeSweep, pushAlarm } from "@/lib/server/wakeSweep";
 import type { ChildRecord } from "@/lib/types/database";
 
 const WakeAlertBodySchema = z.object({
@@ -15,10 +12,6 @@ const WakeAlertBodySchema = z.object({
   /** Subskrypcja telefonu, który nasłuchuje — on sam alertu nie dostaje. */
   senderEndpoint: z.string().max(1000).optional(),
 });
-
-/** Najkrótszy odstęp między alertami jednego gospodarstwa (ochrona przed zalewem powiadomień). */
-const MIN_ALERT_INTERVAL_MS = 30_000;
-const lastAlertAtByHousehold = new Map<string, number>();
 
 /**
  * POST /api/push/wake-alert — telefon przy dziecku zgłasza możliwą pobudkę;
@@ -39,25 +32,20 @@ export async function POST(request: Request): Promise<NextResponse> {
       throw new ApiAuthError("Nie znaleziono dziecka.", 404);
     }
 
+    const store = getGlobalStore();
+    const nowMs = Date.now();
+    ensureWakeSweep();
+    const { alarm, isNew } = raiseWakeAlarm(store, user.household_id, child.id, nowMs);
+    const parentsOnline = countParentsOnline(store, user.household_id, nowMs);
+    const base = { success: true, alarmId: alarm.id, parentsOnline };
+    if (!isNew) return NextResponse.json({ ...base, sent: 0, configured: true, throttled: true });
+
     const service = await getServiceClient();
     if (!service || !readVapidConfig()) {
-      return NextResponse.json({ success: true, sent: 0, configured: false });
+      return NextResponse.json({ ...base, sent: 0, configured: false });
     }
-
-    const nowMs = Date.now();
-    const lastAt = lastAlertAtByHousehold.get(user.household_id) ?? 0;
-    if (nowMs - lastAt < MIN_ALERT_INTERVAL_MS) {
-      return NextResponse.json({ success: true, sent: 0, configured: true, throttled: true });
-    }
-    const subscriptions = await service
-      .collection("push_subscriptions")
-      .getFullList<PushSubscriptionRecord>({
-        filter: service.filter("household_id = {:household}", { household: user.household_id }),
-      });
-    const recipients = selectWakeAlertRecipients(subscriptions, senderEndpoint);
-    const sent = await sendWakeAlert(service, recipients, child.name);
-    if (sent > 0) lastAlertAtByHousehold.set(user.household_id, nowMs);
-    return NextResponse.json({ success: true, sent, configured: true });
+    const sent = await pushAlarm(service, user.household_id, alarm, senderEndpoint);
+    return NextResponse.json({ ...base, sent, configured: true });
   } catch (error) {
     return toErrorResponse(error, "Nie udało się wysłać powiadomienia.");
   }

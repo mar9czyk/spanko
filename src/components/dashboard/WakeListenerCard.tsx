@@ -1,11 +1,12 @@
 "use client";
 
-import { Ear, EarOff, Info, MicOff } from "lucide-react";
+import { Ear, EarOff, Info, MicOff, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
 import { notifyWakeDetected } from "@/lib/push-client";
 import type { SleepType } from "@/lib/types/database";
 import type { WakeSensitivity } from "@/lib/wake-detector";
+import { isCriticalProblem } from "@/lib/wake-watchdog";
 import { useWakeListener } from "./useWakeListener";
 
 interface WakeListenerCardProps {
@@ -37,6 +38,7 @@ export function WakeListenerCard({
   const { t } = useI18n();
   const listener = useWakeListener({
     enabled: isSleeping,
+    childId,
     onDetected: () => notifyWakeDetected(childId),
   });
   const [isSaving, setIsSaving] = useState(false);
@@ -96,6 +98,12 @@ export function WakeListenerCard({
           <>
             <p className="text-xs text-slate-400 text-center">{t("wakeListener.privacy")}</p>
             <p className="text-xs text-slate-400 text-center">{t("wakeListener.otherPhone")}</p>
+            <ul className="text-xs text-slate-400 list-disc pl-5 flex flex-col gap-1">
+              <li>{t("wakeListener.setup.charger")}</li>
+              <li>{t("wakeListener.setup.cable")}</li>
+              <li>{t("wakeListener.setup.screen")}</li>
+              <li>{t("wakeListener.setup.disclaimer")}</li>
+            </ul>
           </>
         )}
         {listener.error && (
@@ -152,6 +160,31 @@ export function WakeListenerCard({
                   aria-hidden="true"
                 />
                 <p className="text-sm text-slate-400">{t("wakeListener.listening")}</p>
+                {listener.problems.length > 0 && (
+                  <ul className="flex flex-col gap-1" role="alert">
+                    {listener.problems.map((problem) => (
+                      <li
+                        key={problem}
+                        className={`text-xs flex items-center gap-1.5 ${
+                          isCriticalProblem(problem) ? "text-red-300" : "text-amber-300"
+                        }`}
+                      >
+                        <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        {t(`wakeListener.problem.${problem}`)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {listener.ackedAt ? (
+                  <p className="text-xs text-emerald-300/80" role="status">
+                    {t("wakeListener.acked", {
+                      time: listener.ackedAt.toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }),
+                    })}
+                  </p>
+                ) : null}
                 {listener.lastNotifiedAt && (
                   <p className="text-xs text-amber-300/80" role="status">
                     {t("wakeListener.notified", {

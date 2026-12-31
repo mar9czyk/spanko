@@ -6,6 +6,10 @@
  * (szum biały, wentylator) i zgłasza pobudkę, gdy dźwięk wyraźnie głośniejszy od tła trwa
  * łącznie dłużej niż `sustainMs` w oknie `windowMs`. Pojedyncze trzaski i kaszlnięcia
  * są ignorowane. Po zgłoszeniu detektor czeka `cooldownMs`, zanim zgłosi kolejną pobudkę.
+ *
+ * Miejsce na rozszerzenie: gdy ten sam telefon będzie grał szum lub muzykę, wystarczy podać
+ * inny `WakeDetectorConfig` (wyższe `ratio`/`minLevel`) albo klasyfikator płaczu jako dodatkowy
+ * warunek `loud` — maszyna stanów poniżej się nie zmienia.
  */
 
 export type WakeSensitivity = "low" | "medium" | "high";

@@ -270,6 +270,42 @@ export const pl = {
   "wakeListener.otherPhone":
     "Po wykryciu pobudki powiadomienie dostaje drugi telefon (włączasz je w Ustawieniach na tamtym telefonie). Jeśli żaden nie jest włączony, zadzwoni ten telefon.",
   "wakeListener.notified": "Powiadomiono drugi telefon o {time}",
+  "wakeListener.setup.charger":
+    "Podłącz telefon do ładowarki — nasłuch całą noc wyczerpie baterię.",
+  "wakeListener.setup.cable": "Kabel poprowadź poza łóżeczko, poza zasięgiem dziecka.",
+  "wakeListener.setup.screen":
+    "Zostaw ekran włączony i aplikację na wierzchu. Ekran może być przyciemniony.",
+  "wakeListener.setup.disclaimer":
+    "Nasłuch to dodatkowa pomoc, nie zastępuje nadzoru ani monitora oddechu.",
+  "wakeListener.problem.mic_ended":
+    "Mikrofon przestał działać. Zakończ nasłuch i włącz go ponownie.",
+  "wakeListener.problem.mic_muted": "Mikrofon jest wyciszony przez system.",
+  "wakeListener.problem.audio_suspended": "System wstrzymał dźwięk. Dotknij ekranu.",
+  "wakeListener.problem.silent":
+    "Mikrofon nic nie przekazuje (pełna cisza). Włącz nasłuch ponownie.",
+  "wakeListener.problem.hidden":
+    "Aplikacja jest w tle. Wróć do niej, bo nasłuch może się zatrzymać.",
+  "wakeListener.problem.no_wake_lock": "Ekran może się wyłączyć. Nasłuch może się zatrzymać.",
+  "wakeListener.problem.battery_low": "Bateria jest niska. Podłącz ładowarkę.",
+  "wakeListener.acked": "Rodzic potwierdził alarm o {time}",
+
+  "parentAlarm.title": "Alarm przy łóżku rodzica",
+  "parentAlarm.arm": "Włącz alarm na tym telefonie",
+  "parentAlarm.disarm": "Wyłącz alarm na tym telefonie",
+  "parentAlarm.armedHint":
+    "Zostaw to okno otwarte i telefon na ładowarce. Gdy telefon przy łóżeczku usłyszy dziecko albo przestanie działać, tu zabrzmi głośny alarm.",
+  "parentAlarm.info":
+    "Włącz na telefonie, który leży przy rodzicu. Alarm gra głośno i narasta, dopóki go nie potwierdzisz. Przy zablokowanym ekranie przeglądarka może go nie odtworzyć, wtedy zostaje powiadomienie push.",
+  "parentAlarm.audioBlocked": "Dźwięk jest zablokowany. Dotknij ekranu, żeby go odblokować.",
+  "parentAlarm.offline": "Brak połączenia z serwerem. Alarm może nie zadziałać.",
+  "parentAlarm.listenerOk": "Telefon przy łóżeczku słucha.",
+  "parentAlarm.listenerNone": "Telefon przy łóżeczku nie nasłuchuje.",
+  "parentAlarm.listenerProblem": "Telefon przy łóżeczku zgłasza problem.",
+  "parentAlarm.wake": "Dziecko chyba się obudziło",
+  "parentAlarm.listenerDown": "Niania przestała działać",
+  "parentAlarm.listenerDownHint":
+    "Telefon przy łóżeczku nie nasłuchuje. Sprawdź go i nie polegaj na nasłuchu.",
+  "parentAlarm.ack": "Słyszę, idę",
 
   "wakeAlerts.title": "Powiadomienia o pobudce",
   "wakeAlerts.hint":
@@ -950,6 +986,40 @@ export const en: Record<MessageKey, string> = {
   "wakeListener.otherPhone":
     "When waking is detected, the other phone gets a notification (turn it on in Settings on that phone). If none is on, this phone will ring.",
   "wakeListener.notified": "Other phone notified at {time}",
+  "wakeListener.setup.charger":
+    "Plug the phone into a charger — listening all night drains the battery.",
+  "wakeListener.setup.cable": "Route the cable out of the crib, out of the baby's reach.",
+  "wakeListener.setup.screen": "Keep the screen on and the app in front. The screen can be dimmed.",
+  "wakeListener.setup.disclaimer":
+    "Listening is an extra aid. It does not replace supervision or a breathing monitor.",
+  "wakeListener.problem.mic_ended": "The microphone stopped. Stop listening and start again.",
+  "wakeListener.problem.mic_muted": "The microphone is muted by the system.",
+  "wakeListener.problem.audio_suspended": "The system paused audio. Tap the screen.",
+  "wakeListener.problem.silent":
+    "The microphone delivers nothing (total silence). Start listening again.",
+  "wakeListener.problem.hidden":
+    "The app is in the background. Return to it, or listening may stop.",
+  "wakeListener.problem.no_wake_lock": "The screen may turn off. Listening may stop.",
+  "wakeListener.problem.battery_low": "Battery is low. Plug in a charger.",
+  "wakeListener.acked": "A parent acknowledged the alarm at {time}",
+
+  "parentAlarm.title": "Parent bedside alarm",
+  "parentAlarm.arm": "Turn on alarm on this phone",
+  "parentAlarm.disarm": "Turn off alarm on this phone",
+  "parentAlarm.armedHint":
+    "Keep this window open and the phone on a charger. If the phone by the crib hears the baby or stops working, a loud alarm will sound here.",
+  "parentAlarm.info":
+    "Turn this on for the phone that lies next to you. The alarm is loud and grows until you acknowledge it. With a locked screen the browser may not play it, and the push notification remains.",
+  "parentAlarm.audioBlocked": "Sound is blocked. Tap the screen to unblock it.",
+  "parentAlarm.offline": "No connection to the server. The alarm may not work.",
+  "parentAlarm.listenerOk": "The phone by the crib is listening.",
+  "parentAlarm.listenerNone": "The phone by the crib is not listening.",
+  "parentAlarm.listenerProblem": "The phone by the crib reports a problem.",
+  "parentAlarm.wake": "Baby seems to be awake",
+  "parentAlarm.listenerDown": "The listener stopped",
+  "parentAlarm.listenerDownHint":
+    "The phone by the crib is no longer listening. Check it, and don't rely on listening.",
+  "parentAlarm.ack": "I hear it, coming",
 
   "wakeAlerts.title": "Waking notifications",
   "wakeAlerts.hint":
