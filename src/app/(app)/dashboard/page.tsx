@@ -23,6 +23,7 @@ import { HeroWidget } from "@/components/dashboard/HeroWidget";
 import { LastNapPanel } from "@/components/dashboard/LastNapPanel";
 import { MorningNightSummaryBanner } from "@/components/dashboard/MorningNightSummaryBanner";
 import { NightWakeToast } from "@/components/dashboard/NightWakeToast";
+import { ParentAlarmCard } from "@/components/dashboard/ParentAlarmCard";
 import { PhysiologicalTimeline } from "@/components/dashboard/PhysiologicalTimeline";
 import { QuickEntryBottomSheet } from "@/components/dashboard/QuickEntryBottomSheet";
 import { SleepBatteryIndicator } from "@/components/dashboard/SleepBatteryIndicator";
@@ -247,6 +248,7 @@ export default function DashboardPage() {
           }
         />
       )}
+      {!state.isDemoData && <ParentAlarmCard />}
       <PhysiologicalTimeline
         label={t("timeline.dayToday")}
         dateText={today ? formatShortDate(today) : undefined}

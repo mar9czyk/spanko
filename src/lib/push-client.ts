@@ -87,13 +87,19 @@ export async function disableWakeAlerts(): Promise<void> {
   await subscription.unsubscribe().catch(() => false);
 }
 
+export interface WakeDetectedResult {
+  /** Czy ktoś został powiadomiony (push albo telefon rodzica w trybie alarmu). */
+  readonly notified: boolean;
+  readonly alarmId: string | null;
+}
+
 /**
  * Zgłasza możliwą pobudkę z telefonu przy dziecku.
  *
- * @returns True, gdy powiadomienie dotarło do innego urządzenia (lub właśnie dotarło
- * poprzednie); false, gdy nie ma kogo powiadomić albo wysyłka się nie udała
+ * @returns `notified` true, gdy alarm dotarł do innego urządzenia (push albo telefon rodzica
+ * w trybie alarmu) lub właśnie dotarł poprzedni; false, gdy nie ma kogo powiadomić
  */
-export async function notifyWakeDetected(childId: string): Promise<boolean> {
+export async function notifyWakeDetected(childId: string): Promise<WakeDetectedResult> {
   try {
     const own = await getOwnPushSubscription().catch(() => null);
     const response = await authorizedFetch("/api/push/wake-alert", {
@@ -101,10 +107,18 @@ export async function notifyWakeDetected(childId: string): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ childId, senderEndpoint: own?.endpoint }),
     });
-    if (!response.ok) return false;
-    const { sent, throttled } = (await response.json()) as { sent?: number; throttled?: boolean };
-    return throttled === true || (sent ?? 0) > 0;
+    if (!response.ok) return { notified: false, alarmId: null };
+    const data = (await response.json()) as {
+      sent?: number;
+      throttled?: boolean;
+      parentsOnline?: number;
+      alarmId?: string;
+    };
+    return {
+      notified: data.throttled === true || (data.sent ?? 0) > 0 || (data.parentsOnline ?? 0) > 0,
+      alarmId: data.alarmId ?? null,
+    };
   } catch {
-    return false;
+    return { notified: false, alarmId: null };
   }
 }

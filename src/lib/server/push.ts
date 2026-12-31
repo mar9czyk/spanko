@@ -20,6 +20,19 @@ export interface WakeAlertPayload {
   readonly tag: string;
 }
 
+export type PushAlertKind = "wake" | "listener_down";
+
+const LISTENER_DOWN_COPY: Record<PushLocale, { title: string; body: string }> = {
+  pl: {
+    title: "Niania przestała działać: {name}",
+    body: "Telefon przy łóżeczku nie słucha. Sprawdź go i nie polegaj na nasłuchu, dopóki nie wróci.",
+  },
+  en: {
+    title: "Listener stopped: {name}",
+    body: "The phone by the crib is no longer listening. Check it, and don't rely on listening until it is back.",
+  },
+};
+
 const WAKE_ALERT_COPY: Record<PushLocale, { title: string; body: string }> = {
   pl: {
     title: "Możliwa pobudka: {name}",
@@ -62,13 +75,15 @@ export function readVapidConfig(): {
 export function buildWakeAlertPayload(
   childName: string,
   locale: PushLocale | "" | undefined,
+  kind: PushAlertKind = "wake",
 ): WakeAlertPayload {
-  const copy = WAKE_ALERT_COPY[locale === "pl" ? "pl" : "en"];
+  const table = kind === "wake" ? WAKE_ALERT_COPY : LISTENER_DOWN_COPY;
+  const copy = table[locale === "pl" ? "pl" : "en"];
   return {
     title: copy.title.replace("{name}", childName),
     body: copy.body,
     url: "/dashboard",
-    tag: "spanko-wake-alert",
+    tag: kind === "wake" ? "spanko-wake-alert" : "spanko-listener-down",
   };
 }
 
@@ -91,6 +106,7 @@ export async function sendWakeAlert(
   service: PocketBase,
   recipients: readonly PushSubscriptionRecord[],
   childName: string,
+  kind: PushAlertKind = "wake",
 ): Promise<number> {
   const vapid = readVapidConfig();
   if (!vapid) return 0;
@@ -103,12 +119,12 @@ export async function sendWakeAlert(
             endpoint: subscription.endpoint,
             keys: { p256dh: subscription.p256dh, auth: subscription.auth },
           },
-          JSON.stringify(buildWakeAlertPayload(childName, subscription.locale)),
+          JSON.stringify(buildWakeAlertPayload(childName, subscription.locale, kind)),
           {
             vapidDetails: vapid,
             TTL: WAKE_ALERT_TTL_SECONDS,
             urgency: "high",
-            topic: "wake-alert",
+            topic: kind === "wake" ? "wake-alert" : "listener-down",
           },
         );
         return true;

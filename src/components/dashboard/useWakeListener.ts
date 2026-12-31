@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { WakeDetectedResult } from "@/lib/push-client";
 import {
   computeRms,
   createWakeDetector,
@@ -8,17 +9,27 @@ import {
   WAKE_SENSITIVITY_PRESETS,
   type WakeSensitivity,
 } from "@/lib/wake-detector";
+import { ackWakeAlarm, sendHeartbeat } from "@/lib/wake-monitor-client";
+import {
+  BATTERY_LOW_LEVEL,
+  HEARTBEAT_INTERVAL_MS,
+  INITIAL_SILENCE_TRACKER,
+  type ListenerProblem,
+  stepSilenceTracker,
+} from "@/lib/wake-watchdog";
 
 export type WakeListenerStatus = "idle" | "starting" | "listening" | "detected" | "error";
 
 export interface WakeListenerOptions {
   /** Czy nasłuch jest dozwolony (np. tylko w trakcie snu); false zatrzymuje go. */
   readonly enabled: boolean;
+  /** Dziecko, którego dotyczy nasłuch (do sygnału „żyję”). */
+  readonly childId: string;
   /**
-   * Wywoływane po wykryciu pobudki. Zwraca true, gdy powiadomiono inny telefon —
+   * Wywoływane po wykryciu pobudki. `notified: true` oznacza, że powiadomiono inny telefon —
    * wtedy telefon przy dziecku nie dzwoni i nasłuchuje dalej.
    */
-  readonly onDetected: () => Promise<boolean>;
+  readonly onDetected: () => Promise<WakeDetectedResult>;
 }
 export type WakeListenerError = "unsupported" | "denied" | "failed";
 
@@ -27,6 +38,21 @@ const SENSITIVITY_STORAGE_KEY = "spanko.wakeSensitivity";
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
+  addEventListener?: (type: "release", listener: () => void) => void;
+}
+
+interface BatteryManagerLike {
+  readonly level: number;
+  readonly charging: boolean;
+}
+
+async function readBattery(): Promise<BatteryManagerLike | null> {
+  const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManagerLike> };
+  try {
+    return (await nav.getBattery?.()) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function readStoredSensitivity(): WakeSensitivity {
@@ -75,12 +101,21 @@ function playWakeAlert(context: AudioContext | null) {
  *
  * @param options - Zgoda na nasłuch i powiadomienie innego telefonu
  */
-export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
+export function useWakeListener({ enabled, childId, onDetected }: WakeListenerOptions) {
   const [status, setStatus] = useState<WakeListenerStatus>("idle");
   const [error, setError] = useState<WakeListenerError | null>(null);
   const [level, setLevel] = useState(0);
   const [sensitivity, setSensitivityState] = useState<WakeSensitivity>("medium");
   const [lastNotifiedAt, setLastNotifiedAt] = useState<Date | null>(null);
+  const [problems, setProblems] = useState<readonly ListenerProblem[]>([]);
+  const [parentsOnline, setParentsOnline] = useState(0);
+  const [ackedAt, setAckedAt] = useState<Date | null>(null);
+  const childIdRef = useRef(childId);
+  childIdRef.current = childId;
+  const alarmIdRef = useRef<string | null>(null);
+  const silenceRef = useRef(INITIAL_SILENCE_TRACKER);
+  const frozenRef = useRef(false);
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const onDetectedRef = useRef(onDetected);
   onDetectedRef.current = onDetected;
 
@@ -98,10 +133,58 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
     setSensitivityState(stored);
   }, []);
 
+  /** Zbiera stan zdrowia nasłuchu i wysyła sygnał „żyję”. */
+  const beat = useCallback(async () => {
+    if (!isActiveRef.current) return;
+    const found: ListenerProblem[] = [];
+    const track = streamRef.current?.getAudioTracks()[0];
+    if (!track || track.readyState === "ended") found.push("mic_ended");
+    else if (track.muted || !track.enabled) found.push("mic_muted");
+    if (contextRef.current && contextRef.current.state !== "running") found.push("audio_suspended");
+    if (frozenRef.current) found.push("silent");
+    if (document.visibilityState !== "visible") found.push("hidden");
+    if (!wakeLockRef.current) found.push("no_wake_lock");
+    const battery = await readBattery();
+    if (battery && !battery.charging && battery.level <= BATTERY_LOW_LEVEL) {
+      found.push("battery_low");
+    }
+    if (!isActiveRef.current) return;
+    setProblems(found);
+    const result = await sendHeartbeat({
+      childId: childIdRef.current,
+      active: true,
+      problems: found,
+      batteryLevel: battery?.level ?? null,
+      charging: battery?.charging ?? null,
+    });
+    if (!result || !isActiveRef.current) return;
+    setParentsOnline(result.parentsOnline);
+    const alarm = result.status.alarm;
+    if (alarm && alarm.id === alarmIdRef.current && alarm.ackedAtMs !== null) {
+      setAckedAt(new Date(alarm.ackedAtMs));
+    }
+  }, []);
+
   const stop = useCallback(() => {
+    if (isActiveRef.current) {
+      void sendHeartbeat({
+        childId: childIdRef.current,
+        active: false,
+        problems: [],
+        batteryLevel: null,
+        charging: null,
+      });
+    }
     isActiveRef.current = false;
     if (intervalRef.current) clearInterval(intervalRef.current);
     intervalRef.current = null;
+    if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+    heartbeatRef.current = null;
+    alarmIdRef.current = null;
+    frozenRef.current = false;
+    silenceRef.current = INITIAL_SILENCE_TRACKER;
+    setProblems([]);
+    setAckedAt(null);
     for (const track of streamRef.current?.getTracks() ?? []) track.stop();
     streamRef.current = null;
     void contextRef.current?.close().catch(() => undefined);
@@ -141,11 +224,28 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
       streamRef.current = stream;
       contextRef.current = context;
       wakeLockRef.current = await requestScreenWakeLock();
+      wakeLockRef.current?.addEventListener?.("release", () => {
+        wakeLockRef.current = null;
+        void beat();
+      });
       detectorRef.current = createWakeDetector(Date.now());
+      silenceRef.current = INITIAL_SILENCE_TRACKER;
+      frozenRef.current = false;
+      const audioTrack = stream.getAudioTracks()[0];
+      for (const eventName of ["ended", "mute", "unmute"] as const) {
+        audioTrack?.addEventListener(eventName, () => void beat());
+      }
+      context.addEventListener("statechange", () => void beat());
 
       intervalRef.current = setInterval(() => {
         analyser.getFloatTimeDomainData(buffer);
         const rms = computeRms(buffer);
+        const silence = stepSilenceTracker(silenceRef.current, rms, Date.now());
+        silenceRef.current = silence.tracker;
+        frozenRef.current = silence.frozen;
+        if (contextRef.current?.state === "suspended") {
+          void contextRef.current.resume().catch(() => undefined);
+        }
         const step = stepWakeDetector(
           detectorRef.current,
           rms,
@@ -155,9 +255,11 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
         detectorRef.current = step.state;
         setLevel(rms);
         if (step.triggered) {
-          void onDetectedRef.current().then((notifiedRemotely) => {
+          void onDetectedRef.current().then((result) => {
             if (!isActiveRef.current) return;
-            if (notifiedRemotely) {
+            alarmIdRef.current = result.alarmId;
+            setAckedAt(null);
+            if (result.notified) {
               setLastNotifiedAt(new Date());
               return;
             }
@@ -168,6 +270,8 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
         }
       }, SAMPLE_INTERVAL_MS);
       setStatus("listening");
+      void beat();
+      heartbeatRef.current = setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
     } catch (caught) {
       stop();
       const denied =
@@ -176,10 +280,12 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
       setError(denied ? "denied" : "failed");
       setStatus("error");
     }
-  }, [stop]);
+  }, [stop, beat]);
 
   /** Fałszywy alarm albo wpis zapisany — wracamy do nasłuchu. */
   const resume = useCallback(() => {
+    // Gasimy alarm także na telefonach rodzica.
+    if (alarmIdRef.current) void ackWakeAlarm(alarmIdRef.current);
     if (isActiveRef.current) setStatus("listening");
   }, []);
 
@@ -199,12 +305,13 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
       if (document.visibilityState === "visible" && isActiveRef.current) {
         void requestScreenWakeLock().then((lock) => {
           wakeLockRef.current = lock;
+          void beat();
         });
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, []);
+  }, [beat]);
 
   useEffect(() => {
     if (!enabled) stop();
@@ -217,6 +324,9 @@ export function useWakeListener({ enabled, onDetected }: WakeListenerOptions) {
     error,
     level,
     lastNotifiedAt,
+    problems,
+    parentsOnline,
+    ackedAt,
     sensitivity,
     setSensitivity,
     start,
