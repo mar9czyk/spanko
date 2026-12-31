@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Spanko – test dźwięku przy zablokowanym ekranie</title>
+<style>
+  body{margin:0;padding:16px;background:#0B0F17;color:#e8e6f0;font:16px/1.4 system-ui,sans-serif}
+  h1{font-size:20px} button{display:block;width:100%;margin:10px 0;padding:16px;border:0;border-radius:14px;background:#f5a524;color:#1a1200;font-size:17px;font-weight:600}
+  button.sec{background:#7c5cd6;color:#fff} button.off{background:#2a3142;color:#e8e6f0}
+  pre{background:#141a26;padding:10px;border-radius:10px;font-size:12px;white-space:pre-wrap;max-height:40vh;overflow:auto}
+  ol{padding-left:20px}
+</style>
+</head>
+<body>
+<h1>Test: dźwięk przy zablokowanym ekranie</h1>
+<ol>
+  <li>Ustaw głośność telefonu na średnią, wyłącz tryb cichy (iPhone: przełącznik z boku).</li>
+  <li>Dotknij <b>A</b> (zwykły odtwarzacz audio). Usłyszysz szum.</li>
+  <li>Zablokuj ekran i odczekaj <b>5 minut</b>. Czy szum gra cały czas? Czy na ekranie blokady są przyciski odtwarzacza?</li>
+  <li>Odblokuj i wróć tu: log poniżej pokaże, czy były przerwy.</li>
+  <li>Powtórz z <b>B</b> (Web Audio). Na iPhonie spodziewamy się ciszy po zablokowaniu, to tylko porównanie.</li>
+</ol>
+<button id="a">A: odtwórz (audio, pętla)</button>
+<button id="b" class="sec">B: odtwórz (Web Audio)</button>
+<button id="stop" class="off">Stop</button>
+<p id="status">Stan: stop</p>
+<pre id="log"></pre>
+<audio id="el" src="/audio-test/brown-noise.mp3" loop preload="auto" playsinline></audio>
+<script>
+const el = document.getElementById("el");
+const logEl = document.getElementById("log");
+const statusEl = document.getElementById("status");
+let ctx = null, node = null, hb = null, lastBeat = 0, mode = "stop";
+const t0 = Date.now();
+function log(msg){
+  const s = ((Date.now()-t0)/1000).toFixed(0).padStart(4," ");
+  logEl.textContent = `[${s}s] ${msg}\n` + logEl.textContent;
+}
+function setStatus(m){ mode = m; statusEl.textContent = "Stan: " + m; }
+function startHeartbeat(){
+  lastBeat = Date.now();
+  clearInterval(hb);
+  hb = setInterval(()=>{
+    const now = Date.now(), gap = now - lastBeat; lastBeat = now;
+    if (gap > 3000) log(`strona była uśpiona ${(gap/1000).toFixed(0)} s (ekran zablokowany?)`);
+  }, 1000);
+}
+function stopAll(){
+  el.pause();
+  if (node){ try{ node.stop(); }catch{} node = null; }
+  if (ctx){ ctx.close(); ctx = null; }
+  clearInterval(hb);
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
+  setStatus("stop"); log("stop");
+}
+document.getElementById("a").onclick = async () => {
+  stopAll();
+  try {
+    await el.play();
+    setStatus("A: audio gra"); log("A: start");
+    startHeartbeat();
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: "Szum brązowy (test)", artist: "Spanko" });
+      navigator.mediaSession.setActionHandler("pause", stopAll);
+      navigator.mediaSession.setActionHandler("play", () => el.play());
+      navigator.mediaSession.playbackState = "playing";
+    }
+  } catch(e){ log("A: błąd " + e.message); }
+};
+document.getElementById("b").onclick = async () => {
+  stopAll();
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ctx.sampleRate * 10, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    let last = 0;
+    for (let i=0;i<len;i++){ const w = Math.random()*2-1; last = (last + 0.02*w)/1.02; d[i] = last*3.5*0.5; }
+    node = ctx.createBufferSource(); node.buffer = buf; node.loop = true;
+    node.connect(ctx.destination); node.start();
+    setStatus("B: Web Audio gra"); log("B: start");
+    startHeartbeat();
+    ctx.onstatechange = () => log("AudioContext: " + ctx.state);
+  } catch(e){ log("B: błąd " + e.message); }
+};
+document.getElementById("stop").onclick = stopAll;
+document.addEventListener("visibilitychange", () => log("widoczność: " + document.visibilityState));
+el.addEventListener("pause", () => log("audio: pause" + (mode.startsWith("A") ? " (przerwane przez system?)" : "")));
+el.addEventListener("playing", () => log("audio: playing"));
+el.addEventListener("stalled", () => log("audio: stalled"));
+log("gotowe. UA: " + navigator.userAgent);
+</script>
+</body>
+</html>
